@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JARVIS</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://login.microsoftonline.com https://graph.microsoft.com; frame-src https://login.microsoftonline.com; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#02060c;--panel:#071321;--line:#12405c;--cyan:#38d6ff;--blue:#1a6dff;--text:#d8f3ff;--mute:#7499ad;--warn:#ffc46b;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:radial-gradient(circle at 30% 45%,#08213a,var(--bg) 60%);background-color:var(--bg);color:var(--text);font:15px/1.5 "Chakra Petch",system-ui,sans-serif;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:22px;letter-spacing:6px;color:var(--cyan)}
+#clock{color:var(--mute);margin-left:auto}
+main{flex:1;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:minmax(640px,1fr) auto;gap:16px;padding:16px;min-height:0}
+#core{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+canvas{width:min(100%,400px);aspect-ratio:1}
+#state{font-size:24px;letter-spacing:5px;color:var(--cyan)}
+#vstat,#mstat{max-width:46ch;color:var(--mute);font-size:13px;overflow-wrap:anywhere}#vstat.warn,#mstat.warn{color:var(--warn)}
+#mail{grid-column:1/-1;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.row{display:block;width:100%;text-align:left;margin:6px 0;overflow-wrap:anywhere}.row.unread{border-left:4px solid var(--cyan)}.row small{display:block;color:var(--mute)}
+#banner{position:fixed;top:env(safe-area-inset-top,0);right:12px;max-width:min(92vw,380px);background:var(--panel);border:1px solid var(--cyan);border-radius:12px;padding:12px;z-index:5}
+#body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto}
+#note{color:var(--mute);max-width:44ch;min-height:3em}#note.warn{color:var(--warn)}
+#chat{display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:14px;min-height:0}
+#log{flex:1;overflow-y:auto;padding:14px}
+.m{margin:0 0 12px;max-width:85%;padding:8px 12px;border-radius:10px;border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere;width:fit-content}
+.m.user{margin-left:auto;background:#0d2c55}
+.m small{display:block;color:var(--mute)}
+form{display:flex;gap:8px;padding:10px;border-top:1px solid var(--line)}
+input[type=text],select{flex:1;min-width:0;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit}
+button{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:8px 14px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--cyan)}:focus-visible{outline:2px solid var(--cyan)}
+button.on{background:var(--blue);border-color:var(--cyan);box-shadow:0 0 16px var(--blue)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--cyan);border-radius:14px;width:min(92vw,440px)}
+dialog label{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:12px 0}
+dialog p{color:var(--mute)}
+@media(max-width:760px){html,body{height:auto}main{grid-template-columns:1fr;grid-template-rows:auto}canvas{width:240px}#chat{height:70vh}}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0}.stats div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;color:var(--mute)}.stats b{display:block;font-size:26px;color:var(--cyan)}#senders{color:var(--mute)}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1>JARVIS</h1><span id="clock"></span><button id="openSet">Settings</button></header>
+<main>
+<section id="core">
+  <canvas id="viz" width="800" height="800" aria-hidden="true"></canvas>
+  <div id="state" role="status">IDLE</div>
+  <div><button id="mic">🎤 Speak</button> <button id="stop">Stop</button></div>
+  <div><button id="spk" aria-pressed="true">🔊 Speaker on</button> <button id="hush">Stop speaking</button> <button id="hands" aria-pressed="false">Hands-free off</button></div>
+  <div><button id="testVoice">Test voice</button> <button id="testMic">Test microphone</button></div>
+  <div id="note">Ready.</div>
+  <div id="vstat">Voice output: checking…</div>
+  <div id="mstat">Microphone: not tested</div>
+</section>
+<section id="chat">
+  <div id="log" aria-live="polite"></div>
+  <form id="form"><input id="text" type="text" placeholder="Type a message" autocomplete="off" aria-label="Message"><button>Send</button></form>
+</section>
+<section id="mail">
+  <button id="connect">Connect Outlook</button> <button id="check" disabled>Check mail</button> <button id="unreadOnly" disabled>Show unread</button> <button id="logout" hidden>Disconnect</button>
+  <button id="allow">Enable notifications</button>
+  <p><span id="account">Not connected</span>. Last checked: <span id="last">never</span>. <span id="nstat"></span></p>
+  <div class="stats"><div><b id="count">–</b>Unread</div><div><b id="today">–</b>Received today</div><div><b id="flagged">–</b>Flagged</div><div><b id="total">–</b>In inbox</div></div>
+  <p id="senders"></p>
+  <div id="mstatus" role="status"></div><div id="list"></div>
+</section>
+</main>
+<div id="banner" hidden><div id="btext"></div><button id="bread">Read email</button> <button id="bclose">Dismiss</button></div>
+<dialog id="reader"><h2 id="subj"></h2><p id="meta"></p><div id="body"></div><p><button id="sum">Read opening lines</button> <button id="rclose">Close</button></p></dialog>
+<dialog id="set">
+  <h2>Settings</h2>
+  <label>Voice <select id="voice"></select></label>
+  <label>“Hey JARVIS” wake word (needs mic permission) <input type="checkbox" id="wake"></label>
+  <p>Wake word works only while this page is open and visible. Your browser may send microphone audio to its speech service.</p>
+  <label>New email notifications <input type="checkbox" id="notify" checked></label>
+  <label>Microsoft client ID <input type="text" id="cid" placeholder="Paste in setup step"></label>
+  <p>Sign-in redirect address (register exactly this): <strong id="ruri"></strong></p>
+  <p>The chat understands mail, time and date commands. It is not an AI model yet.</p>
+  <button id="clear">Clear chat history</button> <button id="closeSet">Close</button>
+</dialog>
+<script>
+const $=id=>document.getElementById(id);
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+/* ---------- state + note ---------- */
+let state='IDLE';
+function setState(s){state=s;$('state').textContent=s}
+function note(t,warn){$('note').textContent=t;$('note').className=warn?'warn':''}
+
+/* ---------- visualizer (decorative: does not measure your voice) ---------- */
+const g=$('viz').getContext('2d');
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function draw(ms){
+  const t=still?0:ms/1000, e={IDLE:.15,LISTENING:.7,THINKING:.4,SPEAKING:1}[state], spin=state==='THINKING'?3:.4;
+  g.clearRect(0,0,800,800);g.save();g.translate(400,400);
+  g.shadowColor='#1a6dff';g.shadowBlur=30;
+  [[330,1,5.5],[290,-1.6,3],[190,2,4.2]].forEach(([r,d,len],i)=>{g.strokeStyle='#38d6ff';g.lineWidth=i===1?10:3;g.beginPath();g.arc(0,0,r,t*spin*d,t*spin*d+len);g.stroke()});
+  g.lineWidth=5;
+  for(let i=0;i<96;i++){const a=i/96*Math.PI*2,h=8+e*55*Math.abs(Math.sin(i*.7+t*5)*Math.sin(i*.23-t*3));g.strokeStyle=i%2?'#1a6dff':'#38d6ff';g.beginPath();g.moveTo(Math.cos(a)*215,Math.sin(a)*215);g.lineTo(Math.cos(a)*(215+h),Math.sin(a)*(215+h));g.stroke()}
+  const R=110+e*18*Math.sin(t*4),glow=g.createRadialGradient(0,0,10,0,0,R);
+  glow.addColorStop(0,'#e8fbff');glow.addColorStop(.35,'#38d6ff');glow.addColorStop(1,'rgba(26,109,255,0)');
+  g.fillStyle=glow;g.beginPath();g.arc(0,0,R,0,7);g.fill();g.restore();
+  requestAnimationFrame(draw);
+}
+requestAnimationFrame(draw);
+
+/* ---------- chat history ---------- */
+let history=store.get('jarvis-history',[]);
+function bubble(role,text,source){
+  const d=document.createElement('div');d.className='m '+role;
+  const who=document.createElement('small');who.textContent=role==='user'?'You':'JARVIS'+(source?', '+source:'');
+  const body=document.createElement('span');body.textContent=text;
+  d.append(who,body);$('log').append(d);$('log').scrollTop=1e9;return body;
+}
+function save(role,content){history.push({role,content});history=history.slice(-40);store.set('jarvis-history',history)}
+history.forEach(m=>bubble(m.role,m.content));
+if(!history.length)bubble('assistant','Good day. JARVIS at your service. What shall we work on?');
+
+/* ---------- commands (answers come from real data; no AI model is connected) ---------- */
+function send(text){
+  text=text.trim();if(!text)return;
+  halt();if(mailCommand(text))return;
+  bubble('user',text);save('user',text);
+  const q=text.toLowerCase();
+  const reply=/\btime\b/.test(q)?'It is '+new Date().toLocaleTimeString()+'.':/\b(date|day)\b/.test(q)?'Today is '+new Date().toDateString()+'.':'I can “check my email”, “summarize my latest mail”, or tell you the time and date. An AI model is not connected yet.';
+  bubble('assistant',reply);save('assistant',reply);
+  if(speakerOn){busy=true;speak(reply)}else done();
+}
+
+/* ---------- voice output ---------- */
+const synth=window.speechSynthesis;
+let speakerOn=!!synth&&store.get('jarvis-speaker',true),hands=false,busy=false;
+const MALE=[/google uk english male/i,/\b(ryan|george|thomas)\b/i,/\bdaniel\b/i,/\b(guy|david|mark|alex|arthur|oliver)\b/i,/\bmale\b/i];
+function voices(){if(!synth)return;const all=synth.getVoices(),en=all.filter(v=>/^en/i.test(v.lang)),list=en.length?en:all,sel=$('voice');
+  sel.replaceChildren(...list.map(v=>new Option(v.name,v.name)));
+  const local=list.filter(v=>v.localService);
+  const male=MALE.map(r=>local.find(v=>r.test(v.name))).find(Boolean)||local[0]||MALE.map(r=>list.find(v=>r.test(v.name))).find(Boolean);
+  const saved=store.get('jarvis-voice',null);
+  sel.value=list.some(v=>v.name===saved)?saved:(male||list[0]||{}).name}
+if(synth){voices();synth.addEventListener?.('voiceschanged',()=>{voices();if(!utter)voiceStatus()})}
+let utter=null,timer=null;
+function report(id,text,bad){$(id).textContent=text;$(id).className=bad?'warn':''}
+const canSpeak=!!synth&&'SpeechSynthesisUtterance' in window;
+function voiceStatus(){
+  if(!canSpeak){report('vstat','Voice output: this browser does not support speech synthesis.',true);return}
+  const n=synth.getVoices().length;
+  report('vstat',n?'Voice output: supported, '+n+' voices found. Press Test voice to check sound.':'Voice output: supported, but no voices have loaded.',!n);
+}
+function done(){clearTimeout(timer);utter=null;busy=false;setState('IDLE');listen()}
+function speak(text){
+  clearTimeout(timer);
+  if(!canSpeak){voiceStatus();done();return}
+  const waiting=synth.speaking||synth.pending;
+  utter=null;if(waiting)synth.cancel();
+  const parts=text.replace(/[*#`_]/g,'').match(/[^.!?\n]{1,160}[.!?]*(\s|$)|[^.!?\n]{1,160}/g)||[];
+  let plain=false; /* true = fall back to the browser's default voice */
+  const next=()=>{const part=parts.shift();if(part===undefined){done();return}play(part)};
+  const play=part=>{
+    const u=utter=new SpeechSynthesisUtterance(part);
+    const v=plain?null:synth.getVoices().find(x=>x.name===$('voice').value);
+    if(v){u.voice=v;u.lang=v.lang;u.pitch=.8;u.rate=.95}else u.lang='en-US';
+    const fail=why=>{
+      if(u!==utter)return;clearTimeout(timer);utter=null;synth.cancel();
+      if(why==='not-allowed'){report('vstat','Voice output blocked (not-allowed). Click Test voice to allow sound.',true);done();return}
+      if(!plain){plain=true;report('vstat','Selected voice failed ('+why+'). Trying the default voice…',true);timer=setTimeout(()=>play(part),150);return}
+      report('vstat','Voice output FAILED: '+why+'. The reply is in the chat.',true);done();
+    };
+    u.onstart=()=>{if(u!==utter)return;clearTimeout(timer);setState('SPEAKING');report('vstat','Voice output: the browser reports it is speaking ('+(v&&!plain?v.name:'default voice')+'). If you hear nothing, check volume, tab mute and speakers.')};
+    u.onend=()=>{if(u===utter){clearTimeout(timer);next()}};
+    u.onerror=e=>fail(e.error||'unknown error');
+    timer=setTimeout(()=>fail('speech never started'),4000);
+    synth.resume();synth.speak(u);
+  };
+  setState('IDLE');
+  /* speaking immediately after cancel() can be silently dropped */
+  if(waiting)timer=setTimeout(next,150);else next();
+}
+function hush(){if(!busy&&!utter)return;utter=null;synth?.cancel();done()}
+
+/* ---------- voice input ---------- */
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+let rec=null;
+function halt(){clearTimeout(timer);utter=null;busy=false;synth?.cancel();if(rec){const r=rec;rec=null;r.abort()}setState('IDLE')}
+function handsOff(){hands=false;$('hands').textContent='Hands-free off';$('hands').classList.remove('on');$('hands').setAttribute('aria-pressed','false')}
+function listen(manual,autoSend){
+  if(!SR||rec||(!manual&&(busy||document.hidden||(!hands&&!$('wake').checked))))return;
+  const r=rec=new SR();r.lang='en-US';r.interimResults=true;
+  const wakeOnly=!manual&&!hands;
+  let heard='',failed=false;
+  r.onstart=()=>{setState('LISTENING');note(wakeOnly?'Waiting for “Hey JARVIS”.':'Listening. Speak now.')};
+  r.onresult=e=>{heard=Array.from(e.results,x=>x[0].transcript).join('');if(!wakeOnly)$('text').value=heard};
+  r.onerror=e=>{if(rec!==r||e.error==='no-speech')return;report('mstat','Recognition error code: '+e.error+(e.error==='aborted'?'. The browser ended listening early. Close other tabs or apps using the mic, then press Test microphone.':''),true);failed=true;$('wake').checked=false;handsOff();
+    note(/not-allowed|service-not/.test(e.error)?'Microphone blocked or unavailable. Allow it when asked, then click the mic again.':e.error==='audio-capture'?'No microphone found. Check that one is connected.':e.error==='network'?'The browser speech service could not be reached. Check your internet.':'Voice input failed ('+e.error+'). Typing still works.',true)};
+  r.onend=()=>{if(rec!==r)return;rec=null;setState('IDLE');
+    const m=heard.match(/\b(?:hey|hi|ok|okay)[ ,]*jarvis\b[ ,.]*(.*)/i),text=(m?m[1]:heard).trim();
+    if(wakeOnly){if(m){if(text){send(text);return}note('Yes? Speak your request.');listen(true,true);return}}
+    else if(text){if(hands||autoSend){$('text').value='';send(text)}else{$('text').value=text;note('Check the text, then press Send.')}return}
+    if(!failed){if(!hands&&!$('wake').checked)note('Ready.');setTimeout(listen,400)}
+  };
+  try{r.start()}catch{rec=null;note('Could not start the microphone.',true)}
+}
+
+/* ---------- controls ---------- */
+if(!SR){$('mic').disabled=$('wake').disabled=true;$('mic').textContent='🎤 Not supported here';$('hands').disabled=true;note('This browser has no speech recognition. Try Chrome or Edge.',true)}
+$('mic').onclick=()=>{halt();listen(true)};
+$('stop').onclick=()=>{$('wake').checked=false;handsOff();halt();note('Stopped.')};
+$('hush').onclick=hush;
+function speakerLabel(){$('spk').textContent=speakerOn?'🔊 Speaker on':'🔇 Speaker off';$('spk').setAttribute('aria-pressed',speakerOn)}
+if(!canSpeak){$('testVoice').disabled=true;$('spk').disabled=$('hush').disabled=true}
+speakerLabel();
+voiceStatus();setTimeout(()=>{if(!utter){voices();voiceStatus()}},1500);
+$('testVoice').onclick=()=>{halt();busy=true;speak('Hello. I am Jarvis. Voice systems are online.')};
+async function permission(){try{return (await navigator.permissions.query({name:'microphone'})).state}catch{return 'unknown (browser will not say)'}}
+$('testMic').onclick=()=>{
+  $('wake').checked=false;handsOff();halt();
+  if(!SR){report('mstat','Microphone test: speech recognition is not supported in this browser.',true);return}
+  const r=rec=new SR();r.lang='en-US';let heard='',error='';
+  const show=async(msg,bad)=>report('mstat',msg+' Permission: '+await permission()+'.',bad);
+  r.onstart=()=>{setState('LISTENING');show('Microphone test: listening, say something.')};
+  r.onresult=e=>{heard=e.results[0][0].transcript};
+  r.onerror=e=>{error=e.error};
+  r.onend=()=>{if(rec!==r)return;rec=null;setState('IDLE');
+    if(heard)show('Microphone works. Heard: “'+heard+'”.');
+    else show('Microphone test failed. Error: '+(error||'no speech result')+'.',true)};
+  try{r.start()}catch(err){rec=null;report('mstat','Microphone could not start: '+err.message,true)}
+};
+$('spk').onclick=()=>{speakerOn=!speakerOn;store.set('jarvis-speaker',speakerOn);speakerLabel();if(!speakerOn)hush()};
+$('hands').onclick=()=>{if(hands){handsOff();halt();note('Hands-free off.');return}
+  halt();hands=true;$('hands').textContent='Hands-free on';$('hands').classList.add('on');$('hands').setAttribute('aria-pressed','true');listen(true)};
+$('form').onsubmit=e=>{e.preventDefault();send($('text').value);$('text').value=''};
+$('openSet').onclick=()=>$('set').showModal();
+$('closeSet').onclick=()=>$('set').close();
+$('voice').onchange=e=>store.set('jarvis-voice',e.target.value);
+$('wake').onchange=e=>{if(e.target.checked)listen();else{halt();note('Wake word off.')}};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state==='IDLE')listen()});
+let armed=false;
+$('clear').onclick=e=>{if(!armed){armed=true;e.target.textContent='Click again to delete';return}
+  halt();history=[];store.set('jarvis-history',[]);$('log').replaceChildren();armed=false;e.target.textContent='Clear chat history'};
+setInterval(()=>{$('mic').classList.toggle('on',state==='LISTENING');$('clock').textContent=new Date().toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})},300);
+
+/* ---------- Outlook (email text is never saved to chat history or sent to the AI) ---------- */
+let msal=null,account=null,mails=[],unreadView=false,polling=false,seen=null,open_=null,newest=null;
+const mstat=(t,bad)=>report('mstatus',t,bad);
+const blocked=location.protocol!=='https:'&&location.hostname!=='localhost'||/claude|anthropic/.test(location.hostname);
+function jsay(t){bubble('assistant',t,'mail');if(speakerOn){busy=true;speak(t)}}
+const REDIRECT=location.origin+location.pathname.replace(/index\.html$/,'');
+async function initMail(){
+  $('ruri').textContent=REDIRECT;notifyStatus();
+  $('cid').value=store.get('jarvis-cid','');
+  if(blocked){$('connect').disabled=true;mstat('Outlook cannot connect from the Claude artifact: it blocks Microsoft sign-in. It needs your own https web address.',true);return}
+  if(!$('cid').value){mstat('Add your Microsoft client ID in Settings, then press Connect Outlook.');return}
+  try{
+    await new Promise((ok,no)=>{const x=document.createElement('script');x.src='https://cdn.jsdelivr.net/npm/@azure/msal-browser@4.12.0/lib/msal-browser.min.js';x.onload=ok;x.onerror=()=>no(new Error('Microsoft sign-in library did not load'));document.head.append(x)});
+    msal=new window.msal.PublicClientApplication({auth:{clientId:$('cid').value,authority:'https://login.microsoftonline.com/common',redirectUri:REDIRECT},cache:{cacheLocation:'sessionStorage'}});
+    await msal.initialize();
+    const res=await msal.handleRedirectPromise();
+    account=res?.account||msal.getAllAccounts()[0]||null;
+    if(account)check();
+  }catch(e){mstat('Sign-in error: '+(e.errorCode||e.message),true)}
+}
+const SCOPES=['User.Read','Mail.Read'];
+let waitUntil=0;
+async function graph(path){
+  let token;
+  try{token=(await msal.acquireTokenSilent({scopes:SCOPES,account})).accessToken}
+  catch(e){throw new Error('Could not renew your sign-in. Press Connect Outlook again. ('+(e.errorCode||e.message)+')')}
+  const r=await fetch('https://graph.microsoft.com/v1.0'+path,{cache:'no-store',headers:{Authorization:'Bearer '+token,Prefer:'outlook.body-content-type="text"'}});
+  if(r.status===429){waitUntil=Date.now()+(Number(r.headers.get('Retry-After'))||60)*1000;throw new Error('Microsoft asked us to slow down. Will retry.')}
+  if(!r.ok)throw new Error(r.status===401?'Access expired. Press Connect Outlook again.':'Outlook error '+r.status+': '+((await r.json().catch(()=>({}))).error?.code||''));
+  return r.json();
+}
+const FIELDS='$select=id,subject,from,receivedDateTime,bodyPreview,isRead';
+const from=m=>m.from?.emailAddress?.name||m.from?.emailAddress?.address||'Unknown sender';
+async function check(){
+  if(!account||polling||Date.now()<waitUntil)return;polling=true;
+  try{
+    const who=account;
+    const MSGS='/me/mailFolders/inbox/messages',midnight=new Date();midnight.setHours(0,0,0,0);
+    const count=f=>graph(MSGS+'?$count=true&$top=1&$select=id&$filter='+f).then(r=>r['@odata.count']??'–');
+    const [me,box,latest]=await Promise.all([graph('/me?$select=mail,userPrincipalName'),graph('/me/mailFolders/inbox'),graph('/me/mailFolders/inbox/messages?$top=50&$orderby=receivedDateTime desc&'+FIELDS)]);
+    const shown=unreadView?(await graph('/me/mailFolders/inbox/messages?$top=25&$filter=isRead eq false&'+FIELDS)).value:latest.value.slice(0,5);
+    const [today,flagged]=await Promise.all([count('receivedDateTime ge '+midnight.toISOString()),count("flag/flagStatus eq 'flagged'")]);
+    if(who!==account)return;
+    $('today').textContent=today;$('flagged').textContent=flagged;$('total').textContent=box.totalItemCount;
+    const tally={};latest.value.forEach(m=>tally[from(m)]=(tally[from(m)]||0)+1);
+    $('senders').textContent='Most frequent in your latest '+latest.value.length+': '+Object.entries(tally).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,c])=>n+' ('+c+')').join(', ');
+    $('account').textContent=me.mail||me.userPrincipalName;$('count').textContent=box.unreadItemCount;
+    mails=latest.value;render(shown);
+    if(seen){const fresh=mails.filter(m=>!seen.has(m.id)&&Date.parse(m.receivedDateTime)>seen.since);if(fresh.length)announce(fresh)}
+    else{seen=new Set();seen.since=Date.now()-60000}
+    mails.forEach(m=>seen.add(m.id));
+    $('last').textContent=new Date().toLocaleTimeString();mstat('');
+    $('check').disabled=$('unreadOnly').disabled=false;$('logout').hidden=false;
+  }catch(e){mstat(e.message,true)}finally{polling=false}
+}
+function render(list){
+  $('list').replaceChildren(...list.map(m=>{const b=document.createElement('button');b.className='row'+(m.isRead?'':' unread');
+    const top=document.createElement('small'),pre=document.createElement('small'),t=document.createElement('div');
+    top.textContent=from(m)+', '+new Date(m.receivedDateTime).toLocaleString()+(m.isRead?'':', unread');t.textContent=m.subject||'(no subject)';pre.textContent=m.bodyPreview;
+    b.append(top,t,pre);b.onclick=()=>openMail(m.id);return b}));
+  if(!list.length)$('list').textContent='No messages.';
+}
+function announce(fresh){
+  if(!$('notify').checked)return;
+  const m=fresh[0],t=(fresh.length>1?fresh.length+' new emails. Latest from ':'New email from ')+from(m)+': '+(m.subject||'(no subject)');
+  newest=m.id;$('btext').textContent=t;$('banner').hidden=false;
+  if(window.Notification?.permission==='granted')popup(t,m.id);
+}
+function popup(body,id){
+  try{const n=new Notification('JARVIS',{body,tag:id||'test'});n.onclick=()=>{window.focus();n.close();if(id){$('banner').hidden=true;openMail(id)}}}
+  catch{$('nstat').textContent='This browser cannot show system notifications here. The on-page banner still works.'}
+}
+function notifyStatus(){
+  const p=window.Notification?.permission;
+  $('nstat').textContent=!p?'Notifications are not supported in this browser.':p==='granted'?'Notifications allowed.':p==='denied'?'Notifications blocked: allow them in your browser’s site settings.':'Notifications not enabled yet.';
+  $('allow').textContent=p==='granted'?'Test notification':'Enable notifications';
+}
+$('allow').onclick=async()=>{if(!window.Notification)return;if(Notification.permission!=='granted')await Notification.requestPermission();notifyStatus();if(Notification.permission==='granted')popup('Test: notifications are working.')};
+async function fetchMail(id){return graph('/me/messages/'+encodeURIComponent(id)+'?$select=subject,from,receivedDateTime,body')}
+async function openMail(id){
+  try{const m=open_=await fetchMail(id);$('subj').textContent=m.subject||'(no subject)';$('meta').textContent=from(m)+', '+new Date(m.receivedDateTime).toLocaleString();$('body').textContent=m.body.content;$('reader').showModal()}
+  catch(e){mstat(e.message,true)}
+}
+/* Basic on-device summary: the opening sentences, no AI */
+function summary(m){
+  const t=m.body.content.replace(/https?:\/\/\S+/g,'').replace(/\s+/g,' ').trim();
+  const first=(t.match(/[^.!?]+[.!?]+/g)||[t]).slice(0,3).join(' ').slice(0,400);
+  return 'Quick summary, not AI. From '+from(m)+', about “'+(m.subject||'no subject')+'”. It begins: '+first;
+}
+function mailCommand(text){
+  const sum=/summari[sz]e.*(mail)/i.test(text),chk=/(check|read|show).*\b(e-?mails?|mail|inbox)\b/i.test(text);
+  if(!sum&&!chk)return false;
+  bubble('user',text);
+  (async()=>{
+    if(!account){jsay('Outlook is not connected yet.');return}
+    await check();
+    if($('mstatus').textContent){jsay($('mstatus').textContent);return}
+    if(sum){try{jsay(mails[0]?summary(await fetchMail(mails[0].id)):'Your inbox is empty.')}catch(e){jsay(e.message)}}
+    else jsay('You have '+$('count').textContent+' unread emails.'+(mails[0]?' The latest is from '+from(mails[0])+': '+mails[0].subject+'.':''));
+  })();
+  return true;
+}
+$('connect').onclick=()=>{if(!msal){mstat('Add your client ID in Settings, then reload.',true);return}
+  msal.loginRedirect({scopes:SCOPES,prompt:'select_account'}).catch(e=>mstat('Sign-in error: '+(e.errorCode||e.message),true))};
+$('logout').onclick=()=>{const a=account;account=null;mails=[];seen=null;open_=null;$('list').replaceChildren();$('log').querySelectorAll('.m').forEach(x=>{if(x.textContent.startsWith('JARVIS, mail'))x.remove()});['today','flagged','total','count'].forEach(i=>$(i).textContent='–');$('senders').textContent='';$('account').textContent='Not connected';$('banner').hidden=true;$('reader').close();$('subj').textContent=$('meta').textContent=$('body').textContent='';msal.logoutRedirect({account:a})};
+$('check').onclick=check;
+$('unreadOnly').onclick=()=>{unreadView=!unreadView;$('unreadOnly').textContent=unreadView?'Show latest':'Show unread';check()};
+$('bread').onclick=()=>{$('banner').hidden=true;openMail(newest)};
+$('bclose').onclick=()=>$('banner').hidden=true;
+$('rclose').onclick=()=>$('reader').close();
+$('sum').onclick=()=>{const t=summary(open_);$('reader').close();jsay(t)};
+$('cid').onchange=e=>{store.set('jarvis-cid',e.target.value.trim());location.reload()};
+$('notify').checked=store.get('jarvis-notify',true);
+$('notify').onchange=e=>{store.set('jarvis-notify',e.target.checked);};
+setInterval(check,30000);
+initMail();
+</script>
+</body>
+</html>
